@@ -1,4 +1,9 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal fork component intentionally avoids upstream i18n catalog diffs */
+import { useAtomRefresh } from "@effect/atom-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { useMcpServerDialog } from "../components/settings/McpServerDialog";
+import { McpServerInspectorDialog } from "./McpServerInspectorDialog";
+import { SkillInspectorDialog } from "./SkillInspectorDialog";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentToolsList, ThreadToolOverrides } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -33,7 +38,11 @@ import {
 
 const blockingStatuses: ReadonlySet<string> = new Set(ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES);
 
+type ToolRow = AgentToolsList["skills" | "mcpServers"][number];
+
 interface ToolsProps {
+  threadRef?: ScopedThreadRef | undefined;
+  cwd?: string | undefined;
   environmentId: EnvironmentId;
   thread: Thread | undefined;
   draftId: string | null;
@@ -46,16 +55,51 @@ interface ToolsProps {
 
 export function ComposerToolsPopover(props: ToolsProps) {
   const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState<ToolRow | null>(null);
+  const { environmentId, thread, draftId, projectId } = props;
+  const mcpDialog = useMcpServerDialog({ environmentId });
+  const refreshTools = useAtomRefresh(serverEnvironment.toolsList({
+    environmentId,
+    input: draftId === null && thread ? { threadId: thread.id } : projectId ? { projectId } : {},
+  }));
+  const closeInspector = () => setSelected(null);
   return (
     <>
-      <ToolButton {...props} kind="skills" saving={saving} setSaving={setSaving} />
-      <ToolButton {...props} kind="mcpServers" saving={saving} setSaving={setSaving} />
+      <ToolButton {...props} kind="skills" saving={saving} setSaving={setSaving} inspect={setSelected} />
+      <ToolButton {...props} kind="mcpServers" saving={saving} setSaving={setSaving} inspect={setSelected} />
+      {selected && ("summary" in selected ? (
+        <McpServerInspectorDialog
+          open
+          onOpenChange={closeInspector}
+          environmentId={environmentId}
+          server={selected}
+          projectId={projectId}
+          onEdit={mcpDialog.edit}
+        />
+      ) : (
+        <SkillInspectorDialog
+          key={props.providerInstanceId}
+          open
+          onOpenChange={closeInspector}
+          environmentId={environmentId}
+          skillName={selected.name}
+          fallbackDescription={selected.description}
+          providerInstanceId={props.providerInstanceId}
+          threadId={draftId === null ? thread?.id : undefined}
+          projectId={projectId}
+          threadRef={props.threadRef}
+          cwd={props.cwd}
+          onSaved={refreshTools}
+        />
+      ))}
+      {mcpDialog.dialog}
     </>
   );
 }
 
 function ToolButton({
   kind,
+  inspect,
   saving,
   setSaving,
   environmentId,
@@ -68,6 +112,7 @@ function ToolButton({
   canEdit,
 }: ToolsProps & {
   kind: "skills" | "mcpServers";
+  inspect: (row: ToolRow) => void;
   saving: boolean;
   setSaving: (saving: boolean) => void;
 }) {
@@ -203,15 +248,23 @@ function ToolButton({
             {visible.map((row) => {
               const detail = "summary" in row ? row.summary : row.description;
               return (
-                <label key={row.name} className="flex items-center gap-3 py-1.5 text-sm">
-                  <span className="min-w-0 flex-1">
+                <div key={row.name} className="flex items-center gap-2 py-1">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-start text-sm hover:bg-accent"
+                    onClick={() => {
+                      setSearch("");
+                      setOpen(false);
+                      inspect(row);
+                    }}
+                  >
                     <span className="block truncate">{row.name}</span>
                     {detail && (
                       <span className="block truncate text-xs text-muted-foreground">
                         {detail}
                       </span>
                     )}
-                  </span>
+                  </button>
                   <Switch
                     size="sm"
                     aria-label={row.name}
@@ -223,7 +276,7 @@ function ToolButton({
                       )
                     }
                   />
-                </label>
+                </div>
               );
             })}
           </div>

@@ -5620,6 +5620,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       {multipleModelSelections === null && (draftId || activeThreadId) && (
                         <ComposerToolsPopover key={draftId ?? activeThreadId} environmentId={environmentId}
                           thread={activeThread} draftId={draftId} projectId={activeProjectId}
+                          // [custom: tool-inspector]
+                          threadRef={routeThreadRef} cwd={gitCwd ?? undefined}
                           providerInstanceId={selectedModelSelection.instanceId} isRunning={turnActive} runs={activeThreadRuns}
                           canEdit={canOperateThread && !isSendBusy} />
                       )}

@@ -194,6 +194,45 @@ export const AgentToolsListInput = Schema.Struct({
   projectId: Schema.optional(ProjectId),
 });
 export type AgentToolsListInput = typeof AgentToolsListInput.Type;
+// [custom: tool-inspector]
+export const SkillFileReadInput = Schema.Struct({
+  skillName: TrimmedNonEmptyString,
+  providerInstanceId: ProviderInstanceId,
+  threadId: Schema.optional(ThreadId),
+  projectId: Schema.optional(ProjectId),
+});
+export type SkillFileReadInput = typeof SkillFileReadInput.Type;
+
+export const SkillFileReadResult = Schema.Struct({
+  name: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  path: Schema.String,
+  scope: Schema.optionalKey(Schema.String),
+  builtIn: Schema.Boolean,
+  editable: Schema.Boolean,
+  exists: Schema.Boolean,
+  contents: Schema.NullOr(Schema.String),
+  truncated: Schema.Boolean,
+});
+export type SkillFileReadResult = typeof SkillFileReadResult.Type;
+
+export const SkillFileWriteInput = Schema.Struct({
+  ...SkillFileReadInput.fields,
+  path: TrimmedNonEmptyString,
+  contents: Schema.String,
+});
+export type SkillFileWriteInput = typeof SkillFileWriteInput.Type;
+
+export const SkillFileWriteResult = Schema.Struct({
+  path: Schema.String,
+  byteLength: Schema.Number,
+});
+export type SkillFileWriteResult = typeof SkillFileWriteResult.Type;
+
+export class SkillFileError extends Schema.TaggedError<SkillFileError>()("SkillFileError", {
+  message: TrimmedNonEmptyString,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 export const AgentToolsMcpServer = Schema.Struct({
   name: McpServerName,

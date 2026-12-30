@@ -1606,6 +1606,16 @@ export function createServerEnvironmentAtoms<R, E>(
     threadGroupsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
+    // [custom: tool-inspector]
+    readSkillFile: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:read-skill-file",
+      tag: WS_METHODS.toolsReadSkillFile,
+      idleTtlMs: 0,
+    }),
+    writeSkillFile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:write-skill-file",
+      tag: WS_METHODS.toolsWriteSkillFile,
+    }),
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",

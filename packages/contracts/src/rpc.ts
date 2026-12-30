@@ -11,6 +11,12 @@ import {
   AgentToolsList,
   AgentToolsListError,
   AgentToolsListInput,
+  // [custom: tool-inspector]
+  SkillFileError,
+  SkillFileReadInput,
+  SkillFileReadResult,
+  SkillFileWriteInput,
+  SkillFileWriteResult,
 } from "./agentTools.ts";
 import {
   McpAppCallToolInput,
@@ -655,6 +661,9 @@ export const WS_METHODS = {
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
+  // [custom: tool-inspector]
+  toolsReadSkillFile: "tools.readSkillFile",
+  toolsWriteSkillFile: "tools.writeSkillFile",
   toolsAgentMcpServers: "tools.agentMcpServers",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
@@ -1032,6 +1041,18 @@ const WsServerCommitDesktopUpdateRpc = Rpc.make(WS_METHODS.serverCommitDesktopUp
   payload: DesktopUpdateCommitInput,
   success: ServerSelfUpdateResult,
   error: Schema.Union([ServerSelfUpdateError, EnvironmentAuthorizationError]),
+});
+
+// [custom: tool-inspector]
+const WsToolsReadSkillFileRpc = Rpc.make(WS_METHODS.toolsReadSkillFile, {
+  payload: SkillFileReadInput,
+  success: SkillFileReadResult,
+  error: Schema.Union([SkillFileError, EnvironmentAuthorizationError]),
+});
+const WsToolsWriteSkillFileRpc = Rpc.make(WS_METHODS.toolsWriteSkillFile, {
+  payload: SkillFileWriteInput,
+  success: SkillFileWriteResult,
+  error: Schema.Union([SkillFileError, EnvironmentAuthorizationError]),
 });
 
 const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
@@ -2834,6 +2855,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
+  // [custom: tool-inspector]
+  WsToolsReadSkillFileRpc,
+  WsToolsWriteSkillFileRpc,
   WsToolsAgentMcpServersRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
