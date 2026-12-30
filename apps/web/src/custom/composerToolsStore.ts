@@ -47,8 +47,25 @@ export function filterSkillsForProvider(
     : skills.filter((skill) => skill.providers.includes(providerInstanceId));
 }
 
+export function countActiveSkillOverrides(overrides: ThreadToolOverrides | undefined) {
+  return Object.keys(overrides?.skills ?? {}).length;
+}
+
+export function countActiveMcpOverrides(overrides: ThreadToolOverrides | undefined) {
+  return Object.keys(overrides?.mcpServers ?? {}).length;
+}
+
+export function resetToolOverridesCategory(
+  overrides: ThreadToolOverrides | undefined,
+  kind: "skills" | "mcpServers",
+): ThreadToolOverrides {
+  const next = { ...overrides };
+  delete next[kind];
+  return next;
+}
+
 export function countActiveToolOverrides(overrides: ThreadToolOverrides | undefined) {
-  return Object.keys(overrides?.skills ?? {}).length + Object.keys(overrides?.mcpServers ?? {}).length;
+  return countActiveSkillOverrides(overrides) + countActiveMcpOverrides(overrides);
 }
 
 // Draft IDs survive a failed launch that assigns the retry a new thread ID.

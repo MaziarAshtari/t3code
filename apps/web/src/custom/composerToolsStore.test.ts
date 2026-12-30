@@ -7,6 +7,9 @@ import {
   composerToolsStore,
   computeNextToolOverrides,
   countActiveToolOverrides,
+  countActiveSkillOverrides,
+  countActiveMcpOverrides,
+  resetToolOverridesCategory,
   filterSkillsForProvider,
 } from "./composerToolsStore";
 
@@ -33,6 +36,20 @@ describe("composer tool overrides", () => {
     expect(one).toEqual({ mcpServers: { docs: true } });
     expect(computeNextToolOverrides(one, "mcpServers", "docs", false, false)).toEqual({});
     expect(countActiveToolOverrides(undefined)).toBe(0);
+  });
+
+  it("counts and resets each category independently", () => {
+    const skills = { review: false, plan: true };
+    const mcpServers = { docs: true };
+    const both = { skills, mcpServers };
+    expect(countActiveSkillOverrides(both)).toBe(2);
+    expect(countActiveMcpOverrides(both)).toBe(1);
+    expect(countActiveSkillOverrides({ mcpServers })).toBe(0);
+    expect(countActiveMcpOverrides({ skills })).toBe(0);
+    expect(resetToolOverridesCategory(both, "skills")).toEqual({ mcpServers });
+    expect(resetToolOverridesCategory(both, "mcpServers")).toEqual({ skills });
+    expect(resetToolOverridesCategory({ skills }, "skills")).toEqual({});
+    expect(countActiveToolOverrides(both)).toBe(3);
   });
 
   it("overlays drafts without mutating the project defaults", () => {

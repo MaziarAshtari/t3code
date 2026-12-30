@@ -1,5 +1,7 @@
 // [custom: composer-tools-popover]
 import { ComposerToolsPopover } from "../../custom/ComposerToolsPopover";
+// [custom: quick-prompts]
+import { ComposerQuickPromptsPopover } from "../../custom/ComposerQuickPromptsPopover";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
@@ -5611,13 +5613,39 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
                 {// [custom: composer-tools-popover]
-                  !speechInput.freezesEditor && multipleModelSelections === null && (draftId || activeThreadId) && (
-                    <ComposerToolsPopover key={draftId ?? activeThreadId} environmentId={environmentId}
-                      thread={activeThread} draftId={draftId} projectId={activeProjectId}
-                      providerInstanceId={selectedModelSelection.instanceId} isRunning={turnActive} runs={activeThreadRuns}
-                      canEdit={canOperateThread && !isSendBusy} />
+                  !speechInput.freezesEditor && (
+                    <div className="me-2 flex items-center gap-0.5">
+                      {composerAttachButton}
+                      {multipleModelSelections === null && (draftId || activeThreadId) && (
+                        <ComposerToolsPopover key={draftId ?? activeThreadId} environmentId={environmentId}
+                          thread={activeThread} draftId={draftId} projectId={activeProjectId}
+                          providerInstanceId={selectedModelSelection.instanceId} isRunning={turnActive} runs={activeThreadRuns}
+                          canEdit={canOperateThread && !isSendBusy} />
+                      )}
+                      {// [custom: quick-prompts]
+                        <ComposerQuickPromptsPopover
+                          key={composerSessionKey}
+                          onCaptureSelection={() => composerEditorRef.current?.readSelectionRange() ?? null}
+                          onInsertAtSelection={(text, savedSelection) => {
+                            const current = promptRef.current;
+                            const range = savedSelection ?? composerEditorRef.current?.readSelectionRange();
+                            const start = Math.max(0, Math.min(current.length, range?.start ?? current.length));
+                            const end = Math.max(start, Math.min(current.length, range?.end ?? current.length));
+                            const error = answeringPendingQuestion
+                              ? null
+                              : getComposerPromptLengthValidationMessage(
+                                  current.slice(0, start) + text + current.slice(end), m,
+                                );
+                            if (error !== null) {
+                              toastManager.add({ type: "error", title: error });
+                              return;
+                            }
+                            applyPromptReplacementStable(start, end, text);
+                          }}
+                        />
+                      }
+                    </div>
                   )}
                 {keys.length > 0 ? (
                   <Button

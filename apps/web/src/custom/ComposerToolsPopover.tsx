@@ -7,7 +7,7 @@ import {
   type OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { BookOpenIcon, PlugIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "../components/ui/button";
@@ -25,22 +25,15 @@ import {
   applyDraftOverridesToToolsList,
   composerToolsStore,
   computeNextToolOverrides,
-  countActiveToolOverrides,
+  countActiveSkillOverrides,
+  countActiveMcpOverrides,
+  resetToolOverridesCategory,
   filterSkillsForProvider,
 } from "./composerToolsStore";
 
 const blockingStatuses: ReadonlySet<string> = new Set(ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES);
 
-export function ComposerToolsPopover({
-  environmentId,
-  thread,
-  draftId,
-  projectId,
-  providerInstanceId,
-  isRunning,
-  runs,
-  canEdit,
-}: {
+interface ToolsProps {
   environmentId: EnvironmentId;
   thread: Thread | undefined;
   draftId: string | null;
@@ -49,15 +42,45 @@ export function ComposerToolsPopover({
   isRunning: boolean;
   runs: readonly OrchestrationV2Run[];
   canEdit: boolean;
+}
+
+export function ComposerToolsPopover(props: ToolsProps) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <>
+      <ToolButton {...props} kind="skills" saving={saving} setSaving={setSaving} />
+      <ToolButton {...props} kind="mcpServers" saving={saving} setSaving={setSaving} />
+    </>
+  );
+}
+
+function ToolButton({
+  kind,
+  saving,
+  setSaving,
+  environmentId,
+  thread,
+  draftId,
+  projectId,
+  providerInstanceId,
+  isRunning,
+  runs,
+  canEdit,
+}: ToolsProps & {
+  kind: "skills" | "mcpServers";
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
 }) {
+  const isSkills = kind === "skills";
+  const label = isSkills ? "Thread skills" : "MCP servers";
+  const Icon = isSkills ? BookOpenIcon : PlugIcon;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [saving, setSaving] = useState(false);
   const draft = useSyncExternalStore(composerToolsStore.subscribe, () =>
     composerToolsStore.get(draftId),
   );
   const overrides = draftId === null ? thread?.source.toolOverrides : draft;
-  const count = countActiveToolOverrides(overrides);
+  const count = isSkills ? countActiveSkillOverrides(overrides) : countActiveMcpOverrides(overrides);
   const query = useEnvironmentQuery(
     open && (draftId !== null || thread)
       ? serverEnvironment.toolsList({
@@ -100,57 +123,16 @@ export function ComposerToolsPopover({
   }
 
   const tools = query.data && applyDraftOverridesToToolsList(query.data, draft);
-  const skills = filterSkillsForProvider(tools?.skills ?? [], providerInstanceId);
-  const servers = tools?.mcpServers ?? [];
-  const searchable = skills.length + servers.length > 6;
+  const rows: AgentToolsList[typeof kind] = isSkills
+    ? filterSkillsForProvider(tools?.skills ?? [], providerInstanceId)
+    : tools?.mcpServers ?? [];
+  const searchable = rows.length > 6;
   const term = searchable ? search.trim().toLowerCase() : "";
 
-  function section(kind: "skills" | "mcpServers", rows: AgentToolsList["skills" | "mcpServers"]) {
-    const visible = rows.filter((row) => {
-      const detail = "summary" in row ? row.summary : row.description;
-      return !term || row.name.toLowerCase().includes(term) || detail?.toLowerCase().includes(term);
-    });
-    return (
-      <section className="mt-3">
-        <h3 className="mb-1 text-xs font-medium text-muted-foreground">
-          {kind === "skills" ? "Skills" : "MCP Servers"}
-        </h3>
-        {visible.length === 0 && (
-          <p className="py-1 text-xs text-muted-foreground">
-            {rows.length ? "No matches" : kind === "skills"
-              ? "No skills available for this provider."
-              : "Configure MCP servers in Settings → Tools"}
-          </p>
-        )}
-        {visible.map((row) => {
-          const detail = "summary" in row ? row.summary : row.description;
-          return (
-            <label key={row.name} className="flex items-center gap-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{row.name}</span>
-                {detail && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {detail}
-                  </span>
-                )}
-              </span>
-              <Switch
-                size="sm"
-                aria-label={row.name}
-                disabled={disabled}
-                checked={row.enabled}
-                onCheckedChange={(enabled) =>
-                  void apply(
-                    computeNextToolOverrides(overrides, kind, row.name, enabled, row.settingsEnabled),
-                  )
-                }
-              />
-            </label>
-          );
-        })}
-      </section>
-    );
-  }
+  const visible = rows.filter((row) => {
+    const detail = "summary" in row ? row.summary : row.description;
+    return !term || row.name.toLowerCase().includes(term) || detail?.toLowerCase().includes(term);
+  });
 
   return (
     <Popover
@@ -161,7 +143,7 @@ export function ComposerToolsPopover({
       }}
     >
       <SharedTooltipTrigger
-        label="Thread tools"
+        label={label}
         disabled={open}
         render={
           <PopoverTrigger
@@ -170,21 +152,21 @@ export function ComposerToolsPopover({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="relative me-2"
-                aria-label={count ? "Thread tools, custom settings" : "Thread tools"}
+                className="relative"
+                aria-label={count ? `${label}, custom settings` : label}
               />
             }
           />
         }
       >
-        <SlidersHorizontalIcon />
+        <Icon />
         {count > 0 && <span className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary" />}
       </SharedTooltipTrigger>
       <PopoverPopup width="md" padding="compact" side="top" align="start">
         <div className="flex h-7 items-center justify-between">
-          <PopoverTitle>Thread tools</PopoverTitle>
+          <PopoverTitle>{isSkills ? "Skills" : "MCP Servers"}</PopoverTitle>
           {count > 0 && (
-            <Button type="button" variant="ghost" size="xs" disabled={disabled} onClick={() => void apply({})}>
+            <Button type="button" variant="ghost" size="xs" disabled={disabled} onClick={() => void apply(resetToolOverridesCategory(overrides, kind))}>
               Reset
             </Button>
           )}
@@ -211,8 +193,39 @@ export function ComposerToolsPopover({
         )}
         {tools && (
           <div className="max-h-[min(50vh,24rem)] overflow-y-auto overscroll-contain">
-            {section("skills", skills)}
-            {section("mcpServers", servers)}
+            {visible.length === 0 && (
+              <p className="py-1 text-xs text-muted-foreground">
+                {rows.length ? "No matches" : kind === "skills"
+                  ? "No skills available for this provider."
+                  : "Configure MCP servers in Settings → Tools"}
+              </p>
+            )}
+            {visible.map((row) => {
+              const detail = "summary" in row ? row.summary : row.description;
+              return (
+                <label key={row.name} className="flex items-center gap-3 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{row.name}</span>
+                    {detail && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {detail}
+                      </span>
+                    )}
+                  </span>
+                  <Switch
+                    size="sm"
+                    aria-label={row.name}
+                    disabled={disabled}
+                    checked={row.enabled}
+                    onCheckedChange={(enabled) =>
+                      void apply(
+                        computeNextToolOverrides(overrides, kind, row.name, enabled, row.settingsEnabled),
+                      )
+                    }
+                  />
+                </label>
+              );
+            })}
           </div>
         )}
       </PopoverPopup>
