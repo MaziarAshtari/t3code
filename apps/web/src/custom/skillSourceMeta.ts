@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- personal fork helper intentionally avoids upstream i18n catalog diffs */
 export function isVirtualSkillPath(path: string): boolean {
   return /^[a-z][a-z\d+.-]*:\/\//i.test(path);
 }
