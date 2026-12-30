@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- personal fork component intentionally avoids upstream i18n catalog diffs */
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentToolsList, ThreadToolOverrides } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -126,9 +127,9 @@ export function ComposerToolsPopover({
           return (
             <label key={row.name} className="flex items-center gap-3 py-1.5 text-sm">
               <span className="min-w-0 flex-1">
-                <span className="block truncate" title={row.name}>{row.name}</span>
+                <span className="block truncate">{row.name}</span>
                 {detail && (
-                  <span className="block truncate text-xs text-muted-foreground" title={detail}>
+                  <span className="block truncate text-xs text-muted-foreground">
                     {detail}
                   </span>
                 )}
