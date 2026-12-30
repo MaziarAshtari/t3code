@@ -4710,6 +4710,8 @@ export const OrchestrationV2ArchivedShellSnapshot = withCompactShellWire(
 export type OrchestrationV2ArchivedShellSnapshot = typeof OrchestrationV2ArchivedShellSnapshot.Type;
 
 export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
+  // [custom: composer-tools-popover]
+  toolOverrides: Schema.optional(ThreadToolOverrides),
   commandId: CommandId,
   creationSource: Schema.optional(OrchestrationV2CreationSource),
   threadId: Schema.optional(ThreadId),

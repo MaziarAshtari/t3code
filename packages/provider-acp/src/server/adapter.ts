@@ -170,6 +170,8 @@ import {
   t3AcpPromptWithInstructions,
   type T3AcpInstructionState,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
+// [custom: composer-tools-popover]
+import { appendDisabledSkillsInstruction } from "./customDisabledSkills.ts";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -12361,7 +12363,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const thoughtLevel = (yield* runtime.getConfigOptions).find(
             (option) => option.type === "select" && option.category === "thought_level",
           );
-          const runtimeInstructions = buildRuntimeInstructions({
+          // [custom: composer-tools-popover]
+          const baseInstructions = buildRuntimeInstructions({
             agentFeedback: instructionState.hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
@@ -12372,6 +12375,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               sessionSetup === null ||
               flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) !== true,
           });
+          // [custom: composer-tools-popover]
+          const runtimeInstructions = appendDisabledSkillsInstruction(baseInstructions, mcpSession?.tools?.disabledSkills);
           const runtimeInstructionsDigest = runtimeInstructionDigest(runtimeInstructions);
           // The agent keeps its own history, so resend only after compaction or when the text changes.
           const sendRuntimeInstructions =

@@ -1,3 +1,5 @@
+// [custom: composer-tools-popover]
+import { ComposerToolsPopover } from "../../custom/ComposerToolsPopover";
 import { createStore } from "zustand";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
@@ -5610,6 +5612,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {// [custom: composer-tools-popover]
+                  !speechInput.freezesEditor && multipleModelSelections === null && (draftId || activeThreadId) && (
+                    <ComposerToolsPopover key={draftId ?? activeThreadId} environmentId={environmentId}
+                      thread={activeThread} draftId={draftId} projectId={activeProjectId}
+                      providerInstanceId={selectedModelSelection.instanceId} isRunning={turnActive} runs={activeThreadRuns}
+                      canEdit={canOperateThread && !isSendBusy} />
+                  )}
                 {keys.length > 0 ? (
                   <Button
                     type="button"

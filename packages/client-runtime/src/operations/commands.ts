@@ -187,6 +187,8 @@ export interface SetThreadGroupInput extends ThreadCommandInput {
 
 interface StartThreadBootstrap {
   readonly createThread?: {
+    // [custom: composer-tools-popover]
+    readonly toolOverrides?: ThreadToolOverrides;
     readonly projectId: ProjectId;
     readonly title: string;
     readonly modelSelection: ModelSelection;
@@ -1006,6 +1008,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       workspaceStrategy,
+      // [custom: composer-tools-popover]
+      ...(bootstrap?.toolOverrides === undefined ? {} : { toolOverrides: bootstrap.toolOverrides }),
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
       initialMessage: {
         messageId: input.message.messageId,

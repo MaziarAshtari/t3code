@@ -1,3 +1,5 @@
+// [custom: composer-tools-popover]
+import { composerToolsStore } from "../../custom/composerToolsStore";
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1690,6 +1692,8 @@ export function useComposerSend(input: ComposerSendInput) {
     let backgroundDraftOpened = false;
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
+      // [custom: composer-tools-popover]
+      const toolOverrides = isLocalDraftThread ? composerToolsStore.get(draftId) : undefined;
       const sendGroup = draftSendGroup(draftThread?.group, environmentId);
       const bootstrap =
         isLocalDraftThread || prepareWorktree
@@ -1697,6 +1701,8 @@ export function useComposerSend(input: ComposerSendInput) {
               ...(isLocalDraftThread
                 ? {
                     createThread: {
+                      // [custom: composer-tools-popover]
+                      ...(toolOverrides === undefined ? {} : { toolOverrides }),
                       projectId: activeProject.id,
                       title,
                       modelSelection: threadCreateModelSelection,
@@ -1801,6 +1807,8 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        // [custom: composer-tools-popover]
+        if (toolOverrides && draftId) composerToolsStore.set(draftId, {});
         const skillRefresh = skillReloadRefresh({
           prompt: trimmed,
           environmentId,

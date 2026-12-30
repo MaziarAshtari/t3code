@@ -3892,6 +3892,8 @@ const layerWsRpc = (
                         workspaceStrategy,
                       });
                       return yield* ThreadMessageIntake.launchThread({
+                        // [custom: composer-tools-popover]
+                        ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
                         ...(projectCheckStartedAt && { projectCheckStartedAt }),
                         commandId: input.commandId,
                         ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
