@@ -47,7 +47,7 @@ import {
   createMemoizedSettledThreadSorter,
   deriveThreadListShelves,
   partitionThreadList,
-  PROJECT_FOLDER_PREVIEW_COUNT,
+  // [custom: boring-sidebar-folders] Folder preview limit moved to the custom module.
   resolveOlderSettledScopes,
   canLeadThreadList,
   searchThreadList,
@@ -177,6 +177,8 @@ import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
+// [custom: boring-sidebar-folders]
+import { boringSidebarFolders } from "../custom/boringSidebarFolders";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -212,7 +214,7 @@ import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "..
 import { popOutThread } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
-  groupSidebarThreadsByProject,
+  // [custom: boring-sidebar-folders] Folder grouping moved to the custom module.
   sidebarFolderExpansionKeys,
   buildBulkTitleRegenerationContextMenuItem,
   buildBulkUnpinContextMenuItem,
@@ -417,7 +419,7 @@ function SidebarSortableContext({
 }
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
-const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+// [custom: boring-sidebar-folders] Hidden rows are computed in the custom module.
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
@@ -538,15 +540,7 @@ function resolveDraggedSettledOrder(
   ]).map(threadShellKey);
 }
 
-function routeThreadOnly(
-  threads: readonly EnvironmentThreadShell[],
-  routeThreadKey: string | null,
-): readonly EnvironmentThreadShell[] {
-  if (routeThreadKey === null) return EMPTY_THREADS;
-  const routeThread = threads.find((thread) => threadShellKey(thread) === routeThreadKey);
-  return routeThread === undefined ? EMPTY_THREADS : [routeThread];
-}
-
+// [custom: boring-sidebar-folders] Route visibility is handled with the folder preview.
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
@@ -640,8 +634,9 @@ function useSidebarThreads(input: {
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
-    visibleCount: settledVisibleCount,
+    // [custom: boring-sidebar-folders] Keep requested pages mounted, but only grow on a folder click.
+    expanded: folderGroups !== null || settledShelfExpanded,
+    visibleCount: folderGroups === null ? settledVisibleCount : 0,
   });
   const shelves = deriveThreadListShelves({
     workingThreads,
@@ -667,38 +662,21 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
+  // [custom: boring-sidebar-folders]
   const projectFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
-          const collapsed = !resolveProjectExpanded(
-            projectExpandedById,
-            sidebarFolderExpansionKeys(folder.group),
-          );
-          const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
-          // A closed folder previews nothing; either way the open thread stays listed.
-          const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
-          const tail = folder.threads.slice(previewCount);
-          const hidden = tail.filter((thread) => threadShellKey(thread) !== routeRowThreadKey);
-          const listsAll = showAll || hidden.length === 0;
-          return {
-            group: folder.group,
-            collapsed,
-            threads: listsAll
-              ? folder.threads
-              : [
-                  ...folder.threads.slice(0, previewCount),
-                  ...routeThreadOnly(tail, routeRowThreadKey),
-                ],
-            hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
-            canShowLess: showAll && hidden.length > 0,
-          };
+      : boringSidebarFolders(folderGroups, partition.searchableThreads, {
+          keepEmpty,
+          collapsed: (group) =>
+            !resolveProjectExpanded(projectExpandedById, sidebarFolderExpansionKeys(group)),
+          showAll: showAllFolderKeys,
+          routeKey: routeRowThreadKey,
+          environments: olderSettledShelf.environments,
         });
-  const orderedThreads = [
+  const orderedThreads = projectFolders?.flatMap((folder) => folder.threads) ?? [
     ...pinnedThreads,
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
+    ...activeThreads,
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
@@ -717,8 +695,10 @@ function useSidebarThreads(input: {
     ...partition,
     workingShelfEnabled,
     threads,
+    // [custom: boring-sidebar-folders]
     searchableThreads:
-      optimisticDrop === null
+      projectFolders?.flatMap((folder) => folder.all) ??
+      (optimisticDrop === null
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
@@ -726,12 +706,13 @@ function useSidebarThreads(input: {
             ...workingThreads,
             ...snoozedThreads,
             ...settledThreads,
-          ],
+          ]),
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
     olderSettledFailed,
-    hiddenSettledCount,
+    // [custom: boring-sidebar-folders]
+    hiddenSettledCount: projectFolders === null ? hiddenSettledCount : 0,
     showMoreSettled: () =>
       setSettledTail((current) => ({
         scopeKey: current.scopeKey,
@@ -1549,7 +1530,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     departingThreadKey,
     folderGroups: boringSidebarEnabled
       ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
+        ? // [custom: boring-sidebar-folders] Archived projects with threads follow open projects.
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
@@ -1560,13 +1541,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
-      sections: [
-        ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
+      // [custom: boring-sidebar-folders]
+      sections:
+        projectFolders !== null
+          ? []
+          : [
+              ["pinned", pinnedThreads],
+              ["active", activeThreads],
+              ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+              ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+              ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+            ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
@@ -2135,10 +2120,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
-  // Folder rows drag out to the composer or onto another project's folder. Folders own their
-  // order, so only Pinned sorts in the list.
+  // [custom: boring-sidebar-folders] Folder rows only drag to a project or composer.
   const isContextDrag =
-    (projectFolders !== null && dragState?.activeSection !== "pinned") ||
+    projectFolders !== null ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   // Over a folder that takes the thread, the lifted row goes home so it does not cover the folder.
@@ -2459,7 +2443,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
       viewport &&
-      (projectFolders === null || activeSection === "pinned") &&
+      // [custom: boring-sidebar-folders]
+      projectFolders === null &&
       activeSection !== "working" &&
       !draggedGroup
         ? {
@@ -2556,10 +2541,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const canShowEmptyState =
     showThreadList &&
     draftIds.length === 0 &&
-    !hasProjectFolders &&
-    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
-      0 &&
-    (settledCount === 0 || scopedProjectGroups.length > 0);
+    // [custom: boring-sidebar-folders]
+    (projectFolders !== null
+      ? !hasProjectFolders
+      : pinnedThreads.length +
+          activeThreads.length +
+          workingThreads.length +
+          snoozedThreads.length ===
+          0 &&
+        (settledCount === 0 || scopedProjectGroups.length > 0));
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
@@ -2605,15 +2595,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           },
         ];
       });
-    // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
+    // [custom: boring-sidebar-folders]
+    if (projectFolders !== null) {
+      return hasProjectFolders ? [{ kind: "marker", marker: "active-placeholder" }] : [];
+    }
     if (
-      !hasProjectFolders &&
       pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
         snoozedThreads.length +
         settledCount ===
-        0
+      0
     ) {
       return [];
     }
@@ -2662,26 +2654,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Update the local list too; threadByKey already omits rows moved into collapsed shelves.
     sidebarListItems = sidebarListItemsFresh;
   }
-  // Nothing below Pinned takes a drop between folders, and the sorting strategy has no place for
-  // folder headers, so those rows stay out of it.
-  const sortableListItems =
-    projectFolders !== null && dragState?.activeSection === "pinned"
-      ? sidebarListItems.slice(
-          0,
-          sidebarListItems.findIndex(
-            (item) => item.kind === "marker" && item.marker === "pinned-divider",
-          ) + 1,
-        )
-      : sidebarListItems;
+  // [custom: boring-sidebar-folders]
+  const sortableListItems = projectFolders === null ? sidebarListItems : [];
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the dnd-kit drag sensor when the dragged row leaves the list
   useEffect(() => {
     if (
       dragState !== null &&
-      !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
+      // [custom: boring-sidebar-folders]
+      (projectFolders !== null
+        ? !threadByKey.has(dragState.activeKey)
+        : !sidebarListItems.some(
+            (item) => item.kind !== "marker" && item.key === dragState.activeKey,
+          ))
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, sidebarListItems, projectFolders, threadByKey]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
@@ -2750,13 +2738,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
+    // [custom: boring-sidebar-folders]
+    if (projectFolders !== null) return null;
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
     const listed = outline?.section ?? sectionByThreadKey.get(activeKey);
-    // Between folders, only a drag within Pinned changes the list.
-    if (projectFolders !== null && (listed !== "pinned" || target.section !== "pinned"))
-      return null;
     if (outline) {
       const pinned = target.section === "pinned";
       const order = pinned ? target.pinnedOrder : target.activeOrder;
@@ -4195,8 +4182,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 ? "unsettle"
                                 : "settle"
                           }
-                          settlementSupported={serverConfigs.has(thread.environmentId)}
-                          snoozeSupported={serverConfigs.has(thread.environmentId)}
+                          // [custom: boring-sidebar-folders]
+                          settlementSupported={
+                            folderRow === undefined && serverConfigs.has(thread.environmentId)
+                          }
+                          snoozeSupported={
+                            folderRow === undefined && serverConfigs.has(thread.environmentId)
+                          }
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null}
@@ -4364,8 +4356,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (item.kind === "thread") {
-                        // Folders draw active rows in their own place below.
-                        if (projectFolders !== null && item.section === "active") continue;
+                        // [custom: boring-sidebar-folders] Folder mode only emits the placeholder below.
                         if (!item.hidden)
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
@@ -4373,7 +4364,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
-                          const showMore = !folder.collapsed && folder.hiddenThreads.length > 0;
+                          // [custom: boring-sidebar-folders]
+                          const showMore = !folder.collapsed && folder.remaining > 0;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
@@ -4389,7 +4381,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           for (const thread of folder.threads) {
-                            items.push(renderThreadRow(thread, "active", folderRow));
+                            // [custom: boring-sidebar-folders]
+                            items.push(
+                              renderThreadRow(
+                                thread,
+                                thread.pinnedAt != null ? "pinned" : "active",
+                                folderRow,
+                              ),
+                            );
                           }
                           if (showMore || folder.canShowLess) {
                             items.push(
@@ -4401,24 +4400,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   type="button"
                                   data-sidebar-row={`${folderRow}:more`}
                                   data-sidebar-parent={folderRow}
-                                  onClick={() =>
-                                    toggleProjectFolderShowAll(folder.group.projectKey)
-                                  }
+                                  // [custom: boring-sidebar-folders]
+                                  aria-disabled={folder.loading}
+                                  onClick={() => {
+                                    if (!folder.loading)
+                                      folder.reveal(olderSettledShelf, toggleProjectFolderShowAll);
+                                  }}
                                   className={REVEAL_ROW_CLASS_NAME}
                                 >
                                   <ChevronDownIcon
                                     aria-hidden
                                     className={cn("size-4 shrink-0", !showMore && "rotate-180")}
                                   />
-                                  {showMore
-                                    ? gt`${plural(
-                                        { count: folder.hiddenThreads.length },
-                                        {
-                                          one: part`Show ${{ count: folder.hiddenThreads.length }} more`,
-                                          other: part`Show ${{ count: folder.hiddenThreads.length }} more`,
-                                        },
-                                      )}`
-                                    : gt`Show less`}
+                                  {
+                                    // [custom: boring-sidebar-folders]
+                                    folder.loading
+                                      ? gt`Loading`
+                                      : folder.failed
+                                        ? gt`Could not load older threads. Retry`
+                                        : showMore
+                                          ? gt`${plural(
+                                              { count: folder.remaining },
+                                              {
+                                                one: part`Show ${{ count: folder.remaining }} more`,
+                                                other: part`Show ${{ count: folder.remaining }} more`,
+                                              },
+                                            )}`
+                                          : gt`Show less`
+                                  }
                                 </button>
                               </li>,
                             );
