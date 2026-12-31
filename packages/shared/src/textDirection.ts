@@ -1,3 +1,4 @@
+import { resolveMixedTextDirection } from "./customTextDirection.ts"; // [custom: rtl-mixed-direction]
 export type TextDirection = "ltr" | "rtl";
 
 // Hebrew through Arabic Extended-A, their presentation forms, and the
@@ -47,6 +48,9 @@ function wordDirection(word: string): TextDirection | undefined {
  */
 export function textDirection(text: string): TextDirection | undefined {
   if (!RTL_LETTER.test(text)) return LETTER.test(text) ? "ltr" : undefined;
+  // oxfmt-ignore
+  const direction = resolveMixedTextDirection(text, { rtlLetter: RTL_LETTER, letter: LETTER, sentenceEnd: SENTENCE_END, wordSeparator: WORD_SEPARATOR });
+  if (direction) return direction;
   return majority(
     text
       .split(SENTENCE_END)
